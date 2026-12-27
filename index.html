@@ -1,0 +1,52 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Запись без звонков</title>
+<style>*{box-sizing:border-box}:root{--blue:#ffb4c6;--violet:#e8b98a;--mint:#6ee7b7;--peach:#ffc48a;--muted:#ffffff8f}
+body{margin:0;min-height:100vh;padding:24px 14px 40px;font:16px/1.45 -apple-system,'Segoe UI',sans-serif;color:#fff;background:radial-gradient(600px at 5% 0,#ffb4c640,transparent),radial-gradient(600px at 100% 35%,#e8b98a33,transparent),radial-gradient(600px at 20% 100%,#c0456b2e,transparent),#14070c;background-attachment:fixed}
+main{max-width:540px;margin:auto}h1{font-size:30px;margin:8px 0 4px}h2{font-size:17px;margin:0 0 10px}[hidden]{display:none!important}
+.glass{background:linear-gradient(145deg,#ffffff1a,#ffffff08);border:1px solid #ffffff24;border-radius:30px;padding:20px;margin:14px 0;backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 1px #ffffff38,0 22px 50px #0007;overflow-wrap:anywhere}
+button,input,textarea,select{font:inherit;color:#fff;background:#ffffff14;border:1px solid #ffffff26;border-radius:16px;padding:11px 15px}
+input,textarea,select{width:100%;margin:5px 0 12px}option{color:#000}textarea{height:170px}
+button{cursor:pointer;transition:transform .15s}button:active{transform:scale(.96)}button.on,button.main{background:linear-gradient(135deg,var(--blue),var(--violet));border-color:transparent;color:#14070c;font-weight:700}button:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>button{flex:1}.muted{color:var(--muted);font-size:14px}.top{display:flex;justify-content:flex-end;gap:6px}
+progress{width:100%;height:8px;accent-color:var(--mint)}
+#days{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}#days button{flex:none}#slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.hp{position:absolute;left:-9999px}</style>
+<main><div class="top"><button data-l="ru">RU</button><button data-l="ro">RO</button></div><h1 data-t="title"></h1><p class="muted" id="demo"></p>
+<form id="form"><section class="glass"><h2 data-t="service"></h2><select id="service"></select><h2 data-t="day"></h2><div id="days"></div></section>
+<section class="glass"><h2 data-t="time"></h2><div id="slots"></div></section>
+<section class="glass"><label><span data-t="name"></span><input id="name" required maxlength="40" autocomplete="name"></label>
+<label><span data-t="phone"></span><input id="phone" type="tel" required pattern="\+?[0-9 ]{8,16}" placeholder="+373 ..." autocomplete="tel"></label>
+<input class="hp" id="site" tabindex="-1" autocomplete="off" aria-hidden="true"><p class="muted" data-t="privacy"></p><button class="main" id="send" data-t="send" style="width:100%"></button></section></form>
+<p id="msg" role="status"></p></main>
+<script>
+// paste your Apps Script web app URL (ends with /exec). Empty = demo mode.
+const API='';
+// [RU, RO]: put your real services here
+const SERVICES=[['Маникюр','Manichiură'],['Стрижка','Tuns'],['Брови','Sprâncene']];
+const TIMES=['09:00','10:00','11:00','12:00','14:00','15:00','16:00','17:00'];
+const T={ru:{title:'Запись без звонков',service:'Услуга',day:'День',time:'Время',name:'Имя',phone:'Телефон',send:'Записаться',privacy:'Имя и телефон получит только мастер, чтобы подтвердить запись.',demo:'Демо: заявки никуда не отправляются.',ok:'Заявка отправлена. Мастер подтвердит запись.',demook:'Демо: всё работает, но заявка не отправлена.',pick:'Выберите время',busy:'Это время уже заняли, выберите другое',limit:'На этот номер уже есть заявки на этот день',err:'Не получилось. Попробуйте ещё раз.'},
+ro:{title:'Programare fără apeluri',service:'Serviciu',day:'Ziua',time:'Ora',name:'Nume',phone:'Telefon',send:'Programează-mă',privacy:'Numele și telefonul ajung doar la specialist, pentru confirmare.',demo:'Demo: cererile nu se trimit nicăieri.',ok:'Cererea a fost trimisă. Specialistul va confirma.',demook:'Demo: totul funcționează, dar cererea nu s-a trimis.',pick:'Alege ora',busy:'Ora este deja ocupată, alege alta',limit:'Există deja cereri pe acest număr pentru ziua respectivă',err:'Nu a mers. Încearcă din nou.'}};
+const $=id=>document.getElementById(id);
+const chisinau=d=>d.toLocaleDateString('en-CA',{timeZone:'Europe/Chisinau'});
+const DAYS=[...Array(15)].map((_,i)=>chisinau(new Date(Date.now()+i*864e5))).slice(1);
+let lang='ru',day=DAYS[0],time='',busy=[];
+const say=k=>$('msg').textContent=k?T[lang][k]:'';
+function render(){
+  const t=T[lang],chosen=$('service').selectedIndex;document.documentElement.lang=lang;
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t[e.dataset.t]);document.querySelectorAll('[data-l]').forEach(b=>b.classList.toggle('on',b.dataset.l===lang));
+  $('demo').textContent=API?'':t.demo;
+  $('service').replaceChildren(...SERVICES.map(s=>new Option(s[lang==='ru'?0:1])));$('service').selectedIndex=Math.max(0,chosen);
+  const btn=(text,on,click,off)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.className=on?'on':'';b.disabled=off;b.onclick=click;return b};
+  $('days').replaceChildren(...DAYS.map(d=>btn(new Date(d+'T12:00').toLocaleDateString(lang,{weekday:'short',day:'numeric',month:'short'}),d===day,()=>{day=d;time='';say();load()},false)));
+  $('slots').replaceChildren(...TIMES.map(h=>btn(h,h===time,()=>{time=h;say();render()},busy.includes(h))))}
+async function load(){
+  busy=API?TIMES:[];render();if(!API)return;
+  const asked=day;
+  try{const d=await(await fetch(API+'?date='+asked)).json();if(asked===day){busy=d.busy;render()}}catch(e){say('err')}}
+$('form').onsubmit=async e=>{e.preventDefault();if(!time){say('pick');return}
+  if(!API){say('demook');return}
+  $('send').disabled=true;
+  try{const r=await(await fetch(API,{method:'POST',body:JSON.stringify({date:day,time,service:SERVICES[$('service').selectedIndex][0],name:$('name').value,phone:$('phone').value,site:$('site').value})})).json();
+    if(r.ok){time='';await load();say('ok')}else{const k=T[lang][r.error]?r.error:'err';time='';await load();say(k)}}
+  catch(x){say('err')}finally{$('send').disabled=false}};
+document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{lang=b.dataset.l;say();render()});
+load();
+</script></html>
